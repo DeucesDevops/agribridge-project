@@ -264,7 +264,9 @@ Work on `dev`, then merge `dev` into `main` to release. Argo CD tracks `main`
 only. A push to `dev` does not change production.
 
 1. Change something visible. A string on the dashboard is enough.
-2. Open a pull request into `dev`, merge it, then merge `dev` into `main`.
+2. Commit the change on the existing `dev` branch. Open a pull request from
+   `dev` to `main`, check its CI results, and merge it. Fast-forward `dev`
+   to the resulting `main` commit before starting the next change.
 3. Wait until **CI** on that `main` commit has pushed the images. The job
    **Publish production image tags** stays yellow until you approve the
    `production` environment.
