@@ -76,6 +76,8 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py' -v
           python3 -m unittest discover -s sonarqube -p 'test_*.py' -v
+      - name: Check documented SonarQube commands
+        run: make --dry-run sonar-up sonar-scan sonar-down
       - name: API integration tests
         run: JUNIT_FILE=reports/junit-integration.xml npm run test:integration --prefix api
       - name: Summarise test results
