@@ -24,8 +24,6 @@ jobs:
     timeout-minutes: 30
     outputs:
       pushed: ${{ steps.publish.outputs.pushed }}
-      api_image: ${{ steps.publish.outputs.api_image }}
-      web_image: ${{ steps.publish.outputs.web_image }}
     steps:
       - uses: actions/checkout@v4
       - name: Build the API and web images
@@ -91,8 +89,6 @@ jobs:
         run: |
           {
             echo "pushed=false"
-            echo "api_image="
-            echo "web_image="
           } >> "${GITHUB_OUTPUT}"
           if [ "${GITHUB_REF}" != "refs/heads/main" ] || [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
             echo "Images were scanned and were not pushed."
@@ -109,8 +105,6 @@ jobs:
           docker push "${WEB_IMAGE_REPOSITORY}:${IMAGE_TAG}"
           {
             echo "pushed=true"
-            echo "api_image=${API_IMAGE_REPOSITORY}"
-            echo "web_image=${WEB_IMAGE_REPOSITORY}"
           } >> "${GITHUB_OUTPUT}"
           echo "Images are on Docker Hub. The production environment approval commits this tag for Argo CD."
 
@@ -123,6 +117,8 @@ jobs:
     uses: ./.github/workflows/deploy.yaml
     with:
       image_tag: ${{ github.sha }}
-      api_image: ${{ needs.build.outputs.api_image }}
-      web_image: ${{ needs.build.outputs.web_image }}
+      # Resolve public repository names from configuration. GitHub can drop job
+      # outputs containing DOCKERHUB_USERNAME because it is also a login secret.
+      api_image: ${{ vars.API_IMAGE_REPOSITORY || 'docker.io/macroni607/agribridge-api' }}
+      web_image: ${{ vars.WEB_IMAGE_REPOSITORY || 'docker.io/macroni607/agribridge-web' }}
     secrets: inherit

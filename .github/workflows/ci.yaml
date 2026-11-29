@@ -72,6 +72,10 @@ jobs:
         run: |
           JUNIT_FILE=reports/junit-unit.xml npm run test:coverage --prefix api
           JUNIT_FILE=reports/junit.xml npm run test:coverage --prefix frontend
+      - name: Script and SonarQube helper tests
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
+          python3 -m unittest discover -s sonarqube -p 'test_*.py' -v
       - name: API integration tests
         run: JUNIT_FILE=reports/junit-integration.xml npm run test:integration --prefix api
       - name: Summarise test results

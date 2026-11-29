@@ -5,7 +5,7 @@ It calls the other workflows in this order. A failure stops everything after it.
 
 | Workflow | What it does |
 |---|---|
-| [ci.yaml](../.github/workflows/ci.yaml) | ESLint, unit tests, coverage, API tests against PostgreSQL, and the JUnit report |
+| [ci.yaml](../.github/workflows/ci.yaml) | ESLint, unit tests, coverage, script and SonarQube helper tests, API tests against PostgreSQL, and the JUnit report |
 | [security.yaml](../.github/workflows/security.yaml) | Gitleaks, SonarQube, Trivy filesystem scan, Helm lint, and Checkov |
 | [terraform.yaml](../.github/workflows/terraform.yaml) | `terraform fmt -check -recursive`, then `init -backend=false` and `validate` for every module and root |
 | [build-push.yaml](../.github/workflows/build-push.yaml) | Builds both images, scans them with Trivy, writes CycloneDX SBOMs, and pushes to Docker Hub on `main` |
@@ -46,6 +46,12 @@ Create these under **Settings → Secrets and variables → Actions**.
 | Variable | `ARGOCD_URL` | No | Terraform writes `https://argocd.agribridge.deuces.dev` |
 | Variable | `SONAR_HOST_URL` | No | HTTPS URL of SonarQube. The job skips when this is empty |
 | Secret | `SONAR_TOKEN` | No | SonarQube project token. The job skips when this is empty |
+
+The build and deploy workflows resolve image repository names directly from
+`API_IMAGE_REPOSITORY` and `WEB_IMAGE_REPOSITORY`, with the same defaults.
+Only the `pushed` flag is passed as a job output. GitHub can suppress an image
+name passed as an output when it contains the Docker Hub username stored as
+a secret, leaving the deploy job with an empty repository name.
 
 Image push uses the Docker Hub token and does not need AWS. The tag commit
 uses the workflow's `GITHUB_TOKEN` with `contents: write`. It does not need a
