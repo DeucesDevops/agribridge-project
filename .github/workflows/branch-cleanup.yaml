@@ -2,10 +2,6 @@ name: Branch cleanup
 
 on:
   workflow_dispatch:
-  # One-time activation for the owner's requested cleanup; remove after success.
-  push:
-    branches: [dev]
-    paths: [.github/workflows/branch-cleanup.yaml]
   pull_request:
     types: [closed]
 
