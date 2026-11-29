@@ -4,11 +4,14 @@ Argo CD tracks `main` and syncs `helm/agribridge/values-production.yaml`.
 `selfHeal` puts the cluster back if you only change it with `kubectl` or
 `helm rollback`. The rollback that survives `selfHeal` is a commit.
 
-Set both `tag` lines in `helm/agribridge/values-production.yaml` back to the
-previous image SHA and push that commit to `main` with `[skip ci]` in the
-message. Argo CD syncs the older image. A revert of the tag commit that does
-not contain `[skip ci]` starts a new build and, after the next approval,
-writes a new tag.
+Set both `tag` lines in `helm/agribridge/values-production.yaml` back to a
+previous published image SHA on `dev`. Open a pull request from `dev` to
+`main`, wait for the required checks, then merge. Fast-forward `dev` to
+`main` afterwards.
+
+Do not use `[skip ci]`: branch protection requires the build check.
+Tag-only changes run validation without publishing a new pair of images.
+Argo CD syncs the older tag after merge.
 
 Refresh before the 60 second reconcile:
 
