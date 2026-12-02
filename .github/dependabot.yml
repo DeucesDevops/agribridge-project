@@ -1,58 +1,88 @@
 version: 2
+# Dependabot pull requests target dev and are promoted through a dev-to-main PR.
+# Every ecosystem sets target-branch to dev and open-pull-requests-limit to 10.
 updates:
   - package-ecosystem: github-actions
     directory: /
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: npm
     directory: /api
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: npm
     directory: /frontend
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: docker
     directory: /api
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: docker
     directory: /frontend
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: terraform
     directory: /terraform/bootstrap
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: terraform
     directory: /terraform/environments/production
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: terraform
     directory: /terraform/environments/dev
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: terraform
     directory: /terraform/modules/network
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: terraform
     directory: /terraform/modules/cluster
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: terraform
     directory: /terraform/modules/dns
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: terraform
     directory: /terraform/modules/storage
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: terraform
     directory: /terraform/modules/identity
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
   - package-ecosystem: terraform
     directory: /terraform/modules/platform
+    target-branch: dev
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly

@@ -1,7 +1,7 @@
 # Build both images, scan them, write CycloneDX SBOMs, and push to Docker Hub.
 # Push runs on main when the Docker Hub secrets are set.
-# After a push, deploy.yaml waits on the production environment and commits
-# the image tag for Argo CD.
+# After a push, deploy.yaml prepares the tag on dev for a pull request.
+# Argo CD deploys after that pull request is merged.
 
 name: Build and push
 
@@ -10,7 +10,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
+  actions: write
 
 env:
   API_IMAGE_REPOSITORY: ${{ vars.API_IMAGE_REPOSITORY || 'docker.io/macroni607/agribridge-api' }}
@@ -26,6 +28,8 @@ jobs:
       pushed: ${{ steps.publish.outputs.pushed }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Build the API and web images
         env:
           DOCKER_BUILDKIT: "1"
@@ -94,6 +98,15 @@ jobs:
             echo "Images were scanned and were not pushed."
             exit 0
           fi
+          # Image-tag, infrastructure and documentation changes still run all
+          # checks, but do not publish another pair of identical images.
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && git rev-parse HEAD^ >/dev/null 2>&1; then
+            changed="$(git diff --name-only HEAD^ HEAD)"
+            if ! printf '%s\n' "${changed}" | grep -Eq '^(api/|frontend/)'; then
+              echo "Application image sources did not change. No image release is needed."
+              exit 0
+            fi
+          fi
           if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
             echo "DOCKERHUB_USERNAME or DOCKERHUB_TOKEN is not set. Images were scanned. Push and deploy stay off until both secrets are set."
             exit 0
@@ -106,7 +119,7 @@ jobs:
           {
             echo "pushed=true"
           } >> "${GITHUB_OUTPUT}"
-          echo "Images are on Docker Hub. The production environment approval commits this tag for Argo CD."
+          echo "Images are on Docker Hub. The production environment gate prepares a dev to main pull request for this tag."
 
   deploy:
     name: Publish production image tags
@@ -114,6 +127,8 @@ jobs:
     if: needs.build.outputs.pushed == 'true'
     permissions:
       contents: write
+      pull-requests: write
+      actions: write
     uses: ./.github/workflows/deploy.yaml
     with:
       image_tag: ${{ github.sha }}

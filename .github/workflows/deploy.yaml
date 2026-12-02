@@ -1,16 +1,12 @@
-# Production approval gate. After the images are on Docker Hub, this job
-# waits for the GitHub environment named "production", then commits the image
-# tag into helm/agribridge/values-production.yaml. The commit message contains
-# [skip ci], and the author is DeucesDevops. Argo CD tracks main and syncs
-# that commit. This job does not run helm upgrade and does not call AWS.
-
+# Prepare a production image-tag change after the production environment gate.
+# All changes reach main through dev and a pull request; Argo CD tracks main.
 name: Deploy
 
 on:
   workflow_call:
     inputs:
       image_tag:
-        description: Image tag to commit. This is the commit SHA that built the images.
+        description: Commit SHA that built the published images.
         required: true
         type: string
       api_image:
@@ -24,18 +20,23 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: production-tag-update
+  cancel-in-progress: false
 
 jobs:
   deploy-production:
-    name: Publish production image tags
+    name: Prepare production image pull request
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
     environment:
       name: production
       url: ${{ vars.PRODUCTION_URL }}
     env:
+      GH_TOKEN: ${{ github.token }}
       IMAGE_TAG: ${{ inputs.image_tag }}
       API_IMAGE_REPOSITORY: ${{ inputs.api_image }}
       WEB_IMAGE_REPOSITORY: ${{ inputs.web_image }}
@@ -44,41 +45,59 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Commit the approved image tag
+      - name: Prepare the image tag on dev
+        id: prepare
         run: |
-          # Author and committer are the repository owner. [skip ci] stops this
-          # commit from building the same images again.
           git config user.name "DeucesDevops"
           git config user.email "macroni607@gmail.com"
-          values="helm/agribridge/values-production.yaml"
-          for _ in 1 2 3; do
-            git fetch origin main
-            git checkout -B main origin/main
-            current="$(python3 -c 'import pathlib,re; text=pathlib.Path("'"${values}"'").read_text(); match=re.search(r"(?m)^  tag: (\S+)", text); print(match.group(1) if match else "")')"
-            if [ "${current}" = "${IMAGE_TAG}" ]; then
-              echo "Production already records ${IMAGE_TAG}."
-              exit 0
+          git fetch origin main dev
+          # A newer main has its own release. Never publish an older run over it.
+          if [ "$(git rev-parse origin/main)" != "${IMAGE_TAG}" ]; then
+            echo "Main advanced after this image build. Leaving the newer release to prepare its tag."
+            exit 0
+          fi
+          # Preserve work that someone has already added to dev.
+          if ! git merge-base --is-ancestor origin/dev origin/main; then
+            echo "::error::dev contains unmerged work. Merge or finish that work before preparing this release."
+            exit 1
+          fi
+          git checkout -B dev origin/main
+          python3 scripts/update_production_images.py \
+            --file helm/agribridge/values-production.yaml \
+            --api-repository "${API_IMAGE_REPOSITORY}" \
+            --web-repository "${WEB_IMAGE_REPOSITORY}" \
+            --tag "${IMAGE_TAG}"
+          git add helm/agribridge/values-production.yaml
+          if git diff --cached --quiet; then
+            echo "Production already records these images."
+            exit 0
+          fi
+          git commit -m "deploy: prepare production images for ${IMAGE_TAG}"
+          # A normal push rejects concurrent changes to dev.
+          git push origin HEAD:dev
+          echo "changed=true" >> "${GITHUB_OUTPUT}"
+      - name: Validate the tag change
+        if: steps.prepare.outputs.changed == 'true'
+        # GITHUB_TOKEN pushes do not start CI. An explicit dispatch does.
+        run: gh workflow run ci.yaml --ref dev
+      - name: Open the dev to main pull request
+        if: steps.prepare.outputs.changed == 'true'
+        run: |
+          pr_url="$(gh pr list --head dev --base main --state open --json url --jq '.[0].url // empty' 2>/dev/null || true)"
+          if [ -z "${pr_url}" ]; then
+            if ! pr_url="$(gh pr create --base main --head dev \
+              --title "deploy: production images ${IMAGE_TAG}" \
+              --body "Promotes the published API and web images for ${IMAGE_TAG}. Review the CI checks before merging. Argo CD deploys the tag after merge.")"; then
+              echo "::warning::The tag is on dev and CI was dispatched. If Actions cannot create pull requests, open the comparison link below."
+              pr_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...dev?expand=1"
             fi
-            if git cat-file -e "${current}^{commit}" 2>/dev/null && git merge-base --is-ancestor "${IMAGE_TAG}" "${current}"; then
-              echo "Production already records ${current}, which contains ${IMAGE_TAG}. Leaving it."
-              exit 0
-            fi
-            python3 scripts/update_production_images.py \
-              --file "${values}" \
-              --api-repository "${API_IMAGE_REPOSITORY}" \
-              --web-repository "${WEB_IMAGE_REPOSITORY}" \
-              --tag "${IMAGE_TAG}"
-            git add "${values}"
-            if git diff --cached --quiet; then
-              echo "Production values already match ${IMAGE_TAG}."
-              exit 0
-            fi
-            git commit -m "deploy: set production images to ${IMAGE_TAG} [skip ci]"
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-            echo "Push rejected. Retrying against the new main."
-            git reset --hard origin/main
-          done
-          echo "Could not push the production image tag."
-          exit 1
+          fi
+          {
+            echo "### Production image update is ready for review"
+            echo ""
+            echo "Images: ${IMAGE_TAG}"
+            echo ""
+            echo "[Review the dev to main pull request](${pr_url})"
+            echo ""
+            echo "Argo CD deploys after the pull request is merged."
+          } >> "${GITHUB_STEP_SUMMARY}"

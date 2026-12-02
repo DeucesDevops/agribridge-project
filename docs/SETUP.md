@@ -207,11 +207,13 @@ You can delete an old `CLUSTER_NAME` variable. The workflow reads
 
 Push to `main`, or re-run the **CI** workflow there. The run lints, tests,
 scans, builds, and pushes both images to Docker Hub. It then waits on the
-production environment. Approve that environment in GitHub. That approval is
-the human gate. The job then commits the image tag to
-`helm/agribridge/values-production.yaml` on `main`. Argo CD syncs the commit
-into `agribridge-production`. Until that first commit, the tag in git is
-`local` and the pods cannot pull an image.
+production environment. Approve that environment in GitHub. The job then
+prepares the image tag on `dev`, dispatches CI, and opens a pull request into
+`main`. Review the checks and merge it. Argo CD syncs the merged tag into
+`agribridge-production`. If Actions cannot open PRs, use the comparison link
+in the workflow summary or enable the Actions PR setting documented in
+[PIPELINE.md](PIPELINE.md). Until the first release, a `local` tag cannot be
+pulled by the cluster.
 
 The app is [https://production.agribridge.deuces.dev](https://production.agribridge.deuces.dev).
 Grafana is [https://grafana.agribridge.deuces.dev](https://grafana.agribridge.deuces.dev).
@@ -267,11 +269,12 @@ only. A push to `dev` does not change production.
 2. Commit the change on the existing `dev` branch. Open a pull request from
    `dev` to `main`, check its CI results, and merge it. Fast-forward `dev`
    to the resulting `main` commit before starting the next change.
-3. Wait until **CI** on that `main` commit has pushed the images. The job
-   **Publish production image tags** stays yellow until you approve the
-   `production` environment.
-4. Approve it. The job commits `deploy: set production images to <sha> [skip ci]`
-   as DeucesDevops. That commit does not start another build.
+3. Wait until **CI** on that `main` commit has pushed the images. The
+   production environment gate protects preparation of the release PR.
+4. Approve the environment if requested. The job commits the image tag on
+   `dev` and opens a second `dev → main` pull request. Wait for CI and merge
+   it. Tag-only merges are checked but do not publish another image release.
+   Fast-forward `dev` to `main` afterwards.
 5. Open Argo CD. The application `agribridge` moves to Synced and Healthy.
    Git is read about every 60 seconds. To refresh immediately:
 
@@ -290,11 +293,11 @@ pods use `docker.io/macroni607/agribridge-api` and
 `docker.io/macroni607/agribridge-web` at that tag.
 
 To roll back, set both `tag` lines in `values-production.yaml` back to the
-previous image SHA and push that commit to `main` with `[skip ci]` in the
-message. Argo CD syncs the older image. `selfHeal` puts the cluster back if
-you only change it with `kubectl` or `helm rollback`. A revert of the tag
-commit that does not contain `[skip ci]` starts a new build and, after the
-next approval, writes a new tag.
+previous published image SHA on `dev`. Open a PR into `main`, wait for its
+checks, and merge. Do not use `[skip ci]`, because branch protection requires
+the build check. Argo CD syncs the older image. A tag-only merge runs checks
+without publishing replacement images. `selfHeal` restores git's state if
+you only change the cluster with `kubectl` or `helm rollback`.
 
 ## Stage 5. Show a backup and a restore
 

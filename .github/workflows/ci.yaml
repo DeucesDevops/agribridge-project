@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
   id-token: write
   checks: write
   pull-requests: write
@@ -76,6 +77,10 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py' -v
           python3 -m unittest discover -s sonarqube -p 'test_*.py' -v
+      - name: Validate shell scripts and workflows
+        run: |
+          shellcheck scripts/*.sh scripts/lib/*.sh tests/smoke/*.sh
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
       - name: Check documented SonarQube commands
         run: make --dry-run sonar-up sonar-scan sonar-down
       - name: API integration tests
@@ -134,5 +139,20 @@ jobs:
     needs: terraform
     permissions:
       contents: write
+      pull-requests: write
+      actions: write
     uses: ./.github/workflows/build-push.yaml
     secrets: inherit
+
+  build-required:
+    # Keep the status context required by the existing main ruleset.
+    name: Build, scan, SBOM and push
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require a successful build and scan
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: test "${BUILD_RESULT}" = success
